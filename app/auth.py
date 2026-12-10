@@ -46,7 +46,9 @@ def register():
                 if db.one(cn,'SELECT id FROM dbo.Users WHERE email=?',(address,)) or db.one(cn,'SELECT id FROM dbo.Students WHERE email=?',(address,)):
                     raise ValidationError('Бұл email тіркелген. Жүйеге кіріңіз немесе әкімшіге хабарласыңыз.')
                 sid=db.insert(cn,'Students',dict(full_name=name,email=address,phone=phone,status='pending'))
-                role=db.one(cn,"SELECT id FROM dbo.Roles WHERE code='student'")['id']
+                role_row=db.one(cn,"SELECT id FROM dbo.Roles WHERE code='student'")
+                if not role_row:raise ValidationError('Студент рөлі орнатылмаған. Әкімшіге хабарласыңыз.')
+                role=role_row['id']
                 uid=db.insert(cn,'Users',dict(email=address,full_name=name,password_hash=generate_password_hash(value),role_id=role,student_id=sid))
                 db.audit(cn,uid,'register','Users',uid)
                 user=db.one(cn,'SELECT * FROM dbo.Users WHERE id=?',(uid,))

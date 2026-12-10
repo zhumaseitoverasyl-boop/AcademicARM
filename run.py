@@ -12,5 +12,5 @@ if __name__=='__main__':
             probe.bind((host,port))
     except OSError:
         raise SystemExit(f'Port {port} is busy. Stop the previous server before starting.')
-    print(f'UniDebt: http://{host}:{port}',flush=True)
+    print(f'AcademicARM: http://{host}:{port}',flush=True)
     serve(app,host=host,port=port,threads=4)
