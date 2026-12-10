@@ -248,7 +248,7 @@ def export():
     def safe(v):
         v=str(v);return "'"+v if v.lstrip().startswith(('=','+','-','@')) else v
     for r in rows:writer.writerow([safe(v) for v in [r['id'],r['student_name'],r['group_name'],r['subject_name'],r['pass_score'],r['deadline'],LABELS[r['status']]]])
-    return Response('\ufeff'+output.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=unidebt-report.csv'})
+    return Response('\ufeff'+output.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=academicarm-report.csv'})
 
 @bp.get('/debts/<int:id>/print')
 def print_debt(id):

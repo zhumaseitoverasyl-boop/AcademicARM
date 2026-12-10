@@ -59,7 +59,7 @@ def demo():
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('command',choices=['configure','init-db','seed','demo','bootstrap-local','create-user','reset-password','issue-reset','check-db'])
-    parser.add_argument('--email',default='admin@unidebt.local');parser.add_argument('--name',default='Жүйе әкімшісі')
+    parser.add_argument('--email',default='admin@academicarm.local');parser.add_argument('--name',default='Жүйе әкімшісі')
     parser.add_argument('--role',choices=['admin','coordinator'],default='admin')
     args=parser.parse_args();load_dotenv(ROOT/'.env')
     if args.command=='configure':configure();print('.env configured. Set your SQL Server connection.');return
