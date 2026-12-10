@@ -200,6 +200,11 @@ if landing_shot.exists():
 heading("3.2. Тіркелу және кіру", 2)
 paragraph("Студент `/register` маршруты арқылы Email, аты-жөні, телефон және құпиясөзді енгізіп, бірден студент рөлімен тіркеледі. Дәл сол Email Users және Students кестесінде тек бірегей болуы үшін тексеріледі.")
 paragraph("Әкімші `/login` бетіне `.env` ішіндегі `LOCAL_ADMIN_EMAIL` және `LOCAL_ADMIN_PASSWORD` мәндерімен кіреді. Барлық қызметкерлерді `/admin/users/new` панелі арқылы құруға болады.")
+login_shot = ROOT / "docs" / "screenshots" / "login-page.png"
+if login_shot.exists():
+    doc.add_picture(str(login_shot), width=Inches(6.7))
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph("Сурет 2 — AcademicARM жүйесіне кіру интерфейсі.")
 table(["Ағым", "Нәтиже"], [
     ("Бос форма жіберу", "Қажетті өрістерге HTML және сервер тексерулері беріледі"),
     ("Қате Email пішімі", "Email дұрыс пішінде болу шарты тексеріледі"),
