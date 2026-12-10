@@ -183,6 +183,39 @@
 .workspace .kpi,.workspace .panel{
   box-shadow:0 10px 28px rgba(66,53,112,.04);
 }
+.notification-list{display:grid;gap:14px}
+.notification-card{display:flex;gap:16px;padding:20px 22px;border:1px solid #f1dfd7;border-radius:16px;background:linear-gradient(110deg,#fff,#fffaf8);box-shadow:0 12px 30px rgba(79,54,67,.05)}
+.notification-card.scheduled{border-color:#e4def8;background:linear-gradient(110deg,#fff,#faf9ff)}
+.notification-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;background:#fff0e8;color:#bd7755;font-size:21px;font-weight:700}
+.scheduled .notification-icon{background:#efedfc;color:#7662d5}
+.notification-body{flex:1;min-width:0}
+.notification-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.notification-heading strong{font-size:14px}
+.notification-body>p{margin:8px 0 12px;color:#77758a;font-size:12px}
+.notification-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:10px;color:#9995a7}
+.notification-meta a{font-weight:650}
+.notification-empty .btn{margin-top:20px}
+@media(max-width:600px){.notification-card{padding:16px}.notification-heading{align-items:flex-start;flex-direction:column}}
+.timetable-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.timetable-day{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.92);box-shadow:0 12px 30px rgba(66,53,112,.05)}
+.timetable-day>header{display:flex;align-items:center;gap:12px;padding:17px 20px;background:linear-gradient(100deg,#f3f0ff,#fff);border-bottom:1px solid #eeebf7}
+.timetable-day>header>span{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#6955df;color:#fff;font-size:12px;font-weight:700}
+.timetable-day>header h2{flex:1;margin:0;font-size:15px}
+.timetable-day>header small{color:#9994aa}
+.timetable-events{padding:10px 16px}
+.timetable-event{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #f0eef5}
+.timetable-event:last-child{border-bottom:0}
+.timetable-time{width:53px;flex:none;padding-top:3px;color:#6252b5;text-align:center}
+.timetable-time strong,.timetable-time span{display:block}
+.timetable-time strong{font-size:13px}
+.timetable-time span{font-size:10px;color:#aaa5b7}
+.timetable-event-body{min-width:0;flex:1}
+.timetable-kind{font-size:9px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#8b7cc8}
+.timetable-event h3{margin:4px 0;font-size:13px}
+.timetable-event p{margin:0 0 7px;font-size:10px;color:#908b9c}
+.timetable-event-body>div{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#a19cad}
+.timetable-note{margin-top:20px;font-size:11px}
+@media(max-width:900px){.timetable-days{grid-template-columns:1fr}}
 @media(max-width:900px){
   .public-header{gap:12px}
   .public-header .actions{gap:6px}

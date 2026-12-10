@@ -67,7 +67,7 @@ def main():
     if args.command=='seed':run_sql('02_demo.sql');print('Fictional demo catalogs ready.');return
     if args.command=='demo':demo();return
     if args.command=='bootstrap-local':
-        configure();run_sql('01_schema.sql');run_sql('02_demo.sql')
+        configure();run_sql('01_schema.sql');run_sql('02_demo.sql');run_sql('04_academic_schedule.sql')
         with db.transaction(True) as cn:
             if not db.one(cn,'SELECT id FROM dbo.Users WHERE email=?',(args.email,)):
                 pw=secrets.token_urlsafe(18)+'9A'

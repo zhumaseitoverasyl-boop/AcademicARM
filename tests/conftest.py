@@ -11,7 +11,7 @@ def app():
     original=os.environ.get('DB_NAME');name='AcademicARM_Test_'+uuid.uuid4().hex
     os.environ['DB_NAME']=name
     try:
-        run_sql('01_schema.sql');run_sql('02_demo.sql')
+        run_sql('01_schema.sql');run_sql('02_demo.sql');run_sql('04_academic_schedule.sql')
         application=create_app({'TESTING':True,'SECRET_KEY':'test-only-secret-with-at-least-32-characters'})
         with db.transaction(True) as cn:
             admin=create_user(cn,'qa.admin@example.test','ТЕСТ Әкімші','Admin-Password-2026!')

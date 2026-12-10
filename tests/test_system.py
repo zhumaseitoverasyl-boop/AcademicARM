@@ -42,6 +42,38 @@ def test_public_and_registration_email_no_username(app):
     for path in ['/catalog/students','/assessments','/reports','/admin/users','/admin/audit']:
         assert c.get(path).status_code==403
 
+def test_student_notifications_show_only_active_debts(app,fresh):
+    debt=assess(fresh)
+    student=app.test_client()
+    login(student,fresh['user']['email'],PW)
+    response=student.get('/notifications')
+    assert response.status_code==200
+    assert f"«ТЕСТ Пән {fresh['user']['email'].split('@')[0]}» пәнінен академиялық қарыз бар" in response.get_data(as_text=True)
+    with db.transaction(True) as cn:
+        cn.execute("UPDATE dbo.Debts SET status='resolved',resolved_at=SYSUTCDATETIME() WHERE id=?",debt['id'])
+    response=student.get('/notifications')
+    assert 'Жаңа хабарлама жоқ' in response.get_data(as_text=True)
+
+def test_timetable_is_filtered_to_student_group(app,fresh):
+    with db.transaction(True) as cn:
+        cn.execute("INSERT dbo.ClassSchedules(course_id,weekday,starts_at,ends_at,room,class_type) VALUES(?,1,'09:00','10:30',N'ТЕСТ аудиториясы','L')",fresh['course_id'])
+    student=app.test_client()
+    login(student,fresh['user']['email'],PW)
+    response=student.get('/timetable')
+    assert response.status_code==200
+    content=response.get_data(as_text=True)
+    assert 'ТЕСТ Пән '+fresh['user']['email'].split('@')[0] in content
+    assert 'ТЕСТ аудиториясы' in content
+    assert 'Go программалау тілінің негіздері' not in content
+
+def test_staff_timetable_contains_seeded_subjects(admin):
+    content=admin.get('/timetable').get_data(as_text=True)
+    for subject in ['Go программалау тілінің негіздері','Ақпаратты зиянды бағдарламалық жасақтамадан қорғау',
+                    'Ақпараттық жүйелердің қолданбалы бағдарламалық жасақтамасы','Желілік бағдарламалау',
+                    'Жүйелік талдау және шешім қабылдау теориясы','Мобильді қосымшаларды Kotlin әзірлеу']:
+        assert subject in content
+    assert 'OYaPG 123252-1-L' in content
+
 @pytest.mark.parametrize('changes',[{'email':'bad'},{'password':'short','confirm':'short'},{'confirm':'different-password'},{'full_name':''}])
 def test_registration_invalid(app,changes):
     _,r,data=register(app,**changes)
@@ -162,13 +194,18 @@ def test_csrf_login_injection_and_lockout(app):
     assert login(c,data['email'],PW).status_code==200
 
 def test_all_staff_pages_catalog_forms_reports(admin):
-    for path in ['/','/debts','/sessions','/sessions/new','/assessments','/reports','/admin/users','/admin/users/new','/admin/audit','/profile']+[f'/catalog/{key}{suffix}' for key in ['students','groups','teachers','subjects','courses'] for suffix in ['','/new']]:
+    for path in ['/','/debts','/sessions','/sessions/new','/timetable','/notifications','/assessments','/reports','/admin/users','/admin/users/new','/admin/audit','/profile']+[f'/catalog/{key}{suffix}' for key in ['students','groups','teachers','subjects','courses'] for suffix in ['','/new']]:
         assert admin.get(path).status_code==200,path
 
 def test_sql_seed_repeatable_and_checks(app):
     from manage import run_sql
     run_sql('01_schema.sql');run_sql('02_demo.sql')
+    run_sql('04_academic_schedule.sql');run_sql('04_academic_schedule.sql')
     with db.transaction() as cn:
-        assert db.one(cn,'SELECT COUNT(*) n FROM sys.tables')['n']==15
+        assert db.one(cn,'SELECT COUNT(*) n FROM sys.tables')['n']==16
         assert db.one(cn,"SELECT COUNT(*) n FROM dbo.Roles")['n']==4
         assert db.one(cn,"SELECT COUNT(*) n FROM dbo.Users WHERE password_hash NOT LIKE 'scrypt:%'")['n']==0
+        assert db.one(cn,"""SELECT COUNT(*) n FROM dbo.ClassSchedules cs
+            JOIN dbo.Courses c ON c.id=cs.course_id
+            JOIN dbo.Subjects s ON s.id=c.subject_id
+            WHERE s.code IN ('OYaPG','ZIOVPO','PPOIS','SP','SATPR','RMPK')""")['n']==18

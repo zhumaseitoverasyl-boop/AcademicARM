@@ -142,6 +142,13 @@ def debts():
         opts=choices(cn) if staff() else {}
     return render_template('debts.html',title='Менің қарыздарым' if g.user['role']=='student' else 'Академиялық қарыздар',items=rows,options=opts,page=page,total=total)
 
+@bp.get('/notifications')
+def notifications():
+    scope,params=services.scope(g.user)
+    with db.transaction() as cn:
+        items=db.rows(cn,services.DEBT_SQL+" WHERE d.status IN ('open','scheduled')"+scope+' ORDER BY d.deadline,d.id',params)
+    return render_template('notifications.html',title='Хабарламалар',items=items)
+
 @bp.get('/debts/<int:id>')
 def debt_detail(id):
     with db.transaction() as cn:
@@ -174,6 +181,29 @@ def sessions():
     if request.args.get('status') in ('open','closed','cancelled'):sql+=' AND rs.status=?';params.append(request.args['status'])
     with db.transaction() as cn:items=db.rows(cn,sql+' ORDER BY rs.starts_at DESC',params)
     return render_template('sessions.html',title='Қайта тапсыру кестесі',items=items)
+
+@bp.get('/timetable')
+def timetable():
+    sql="""SELECT cs.id,cs.weekday,CONVERT(varchar(5),cs.starts_at,108) start_time,
+        CONVERT(varchar(5),cs.ends_at,108) end_time,cs.room,cs.class_type,
+        sub.name subject_name,grp.name group_name,t.full_name teacher_name,c.semester
+        FROM dbo.ClassSchedules cs JOIN dbo.Courses c ON c.id=cs.course_id
+        JOIN dbo.Subjects sub ON sub.id=c.subject_id
+        JOIN dbo.StudentGroups grp ON grp.id=c.group_id
+        JOIN dbo.Teachers t ON t.id=c.teacher_id
+        WHERE cs.is_active=1 AND c.is_active=1"""
+    params=[]
+    if g.user['role']=='teacher':
+        sql+=' AND c.teacher_id=?';params.append(g.user['teacher_id'])
+    elif g.user['role']=='student':
+        sql+=' AND grp.id=(SELECT group_id FROM dbo.Students WHERE id=?)';params.append(g.user['student_id'])
+    with db.transaction() as cn:
+        items=db.rows(cn,sql+' ORDER BY cs.weekday,cs.starts_at,sub.name',params)
+    weekdays=['Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі','Жексенбі']
+    types={'L':'Дәріс','P':'Практикалық сабақ','SRSP':'Оқытушымен өзіндік жұмыс'}
+    days=[{'name':name,'items':[dict(row,kind=types[row['class_type']]) for row in items if row['weekday']==index]}
+          for index,name in enumerate(weekdays,1) if any(row['weekday']==index for row in items)]
+    return render_template('timetable.html',title='Апталық сабақ кестесі',days=days)
 
 @bp.route('/sessions/new',methods=['GET','POST'])
 @bp.route('/sessions/<int:id>/edit',methods=['GET','POST'])
