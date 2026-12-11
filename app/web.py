@@ -146,7 +146,11 @@ def debts():
 def notifications():
     scope,params=services.scope(g.user)
     with db.transaction() as cn:
-        items=db.rows(cn,services.DEBT_SQL+" WHERE d.status IN ('open','scheduled')"+scope+' ORDER BY d.deadline,d.id',params)
+        sql=services.DEBT_SQL.replace('SELECT d.*','SELECT booking.session_id,booking.starts_at,booking.room,d.*')
+        sql+=""" OUTER APPLY (SELECT TOP 1 b.session_id,rs.starts_at,rs.room
+            FROM dbo.RetakeBookings b JOIN dbo.RetakeSessions rs ON rs.id=b.session_id
+            WHERE b.debt_id=d.id AND b.status='scheduled' ORDER BY rs.starts_at) booking"""
+        items=db.rows(cn,sql+" WHERE d.status IN ('open','scheduled')"+scope+' ORDER BY d.deadline,d.id',params)
     return render_template('notifications.html',title='Хабарламалар',items=items)
 
 @bp.get('/debts/<int:id>')
@@ -185,25 +189,41 @@ def sessions():
 @bp.get('/timetable')
 def timetable():
     sql="""SELECT cs.id,cs.weekday,CONVERT(varchar(5),cs.starts_at,108) start_time,
-        CONVERT(varchar(5),cs.ends_at,108) end_time,cs.room,cs.class_type,
-        sub.name subject_name,grp.name group_name,t.full_name teacher_name,c.semester
+        CONVERT(varchar(5),cs.ends_at,108) end_time,cs.room,cs.class_type,cs.stream_code,
+        sub.name subject_name,grp.name group_name,t.full_name teacher_name,c.semester,c.is_demo,
+        d.id debt_id,d.status debt_status
         FROM dbo.ClassSchedules cs JOIN dbo.Courses c ON c.id=cs.course_id
         JOIN dbo.Subjects sub ON sub.id=c.subject_id
         JOIN dbo.StudentGroups grp ON grp.id=c.group_id
-        JOIN dbo.Teachers t ON t.id=c.teacher_id
+        JOIN dbo.Teachers t ON t.id=COALESCE(cs.teacher_id,c.teacher_id)
+        LEFT JOIN dbo.Enrollments e ON e.course_id=c.id AND e.student_id=?
+        LEFT JOIN dbo.Debts d ON d.enrollment_id=e.id
         WHERE cs.is_active=1 AND c.is_active=1"""
-    params=[]
+    params=[g.user['student_id'] if g.user['role']=='student' else 0]
     if g.user['role']=='teacher':
-        sql+=' AND c.teacher_id=?';params.append(g.user['teacher_id'])
+        sql+=' AND t.id=?';params.append(g.user['teacher_id'])
     elif g.user['role']=='student':
         sql+=' AND grp.id=(SELECT group_id FROM dbo.Students WHERE id=?)';params.append(g.user['student_id'])
+    q=text(request.args.get('q'),'Іздеу',100,True)
+    if q:
+        sql+=' AND (sub.name LIKE ? OR cs.stream_code LIKE ? OR t.full_name LIKE ? OR grp.name LIKE ?)'
+        params+=['%'+q+'%']*4
+    if request.args.get('day'):
+        sql+=' AND cs.weekday=?';params.append(number(request.args['day'],'Апта күні',1,7,True))
     with db.transaction() as cn:
         items=db.rows(cn,sql+' ORDER BY cs.weekday,cs.starts_at,sub.name',params)
+        retakes=[]
+        if g.user['role']=='student':
+            retakes=db.rows(cn,services.SESSION_SQL+""" WHERE rs.status='open' AND EXISTS(
+                SELECT 1 FROM dbo.RetakeBookings b JOIN dbo.Debts d ON d.id=b.debt_id
+                JOIN dbo.Enrollments e ON e.id=d.enrollment_id
+                WHERE b.session_id=rs.id AND b.status='scheduled' AND e.student_id=?)
+                ORDER BY rs.starts_at""",(g.user['student_id'],))
     weekdays=['Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі','Жексенбі']
     types={'L':'Дәріс','P':'Практикалық сабақ','SRSP':'Оқытушымен өзіндік жұмыс'}
     days=[{'name':name,'items':[dict(row,kind=types[row['class_type']]) for row in items if row['weekday']==index]}
           for index,name in enumerate(weekdays,1) if any(row['weekday']==index for row in items)]
-    return render_template('timetable.html',title='Апталық сабақ кестесі',days=days)
+    return render_template('timetable.html',title='Апталық сабақ кестесі',days=days,retakes=retakes,weekdays=weekdays,class_count=len(items))
 
 @bp.route('/sessions/new',methods=['GET','POST'])
 @bp.route('/sessions/<int:id>/edit',methods=['GET','POST'])
@@ -290,7 +310,22 @@ def print_debt(id):
 @bp.get('/admin/users')
 @roles('admin')
 def users():
-    with db.transaction() as cn:items=db.rows(cn,'SELECT u.id,u.email,u.full_name,u.is_active,r.name role_name FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id ORDER BY u.id DESC')
+    q=text(request.args.get('q'),'Іздеу',100,True)
+    clause=' WHERE 1=1';params=[]
+    if q:
+        clause+=' AND (u.full_name LIKE ? OR u.email LIKE ?)';params+=['%'+q+'%','%'+q+'%']
+    role=request.args.get('role')
+    if role:
+        clause+=' AND r.code=?';params.append(role)
+    status=request.args.get('status')
+    if status in ('active','blocked'):
+        clause+=" AND u.approval_status='approved' AND u.is_active=?";params.append(status=='active')
+    elif status in ('pending','rejected'):
+        clause+=' AND u.approval_status=?';params.append(status)
+    sort=request.args.get('sort','newest')
+    order='u.id DESC' if sort=='newest' else 'u.full_name ASC' if sort=='name' else 'r.name ASC,u.id DESC'
+    with db.transaction() as cn:
+        items=db.rows(cn,'SELECT u.id,u.email,u.full_name,u.is_active,u.approval_status,u.approval_note,r.code role_code,r.name role_name FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id'+clause+' ORDER BY '+order,params)
     return render_template('users.html',title='Пайдаланушылар',items=items)
 
 @bp.route('/admin/users/new',methods=['GET','POST'])
@@ -323,12 +358,63 @@ def user_toggle(id):
     with db.transaction(True) as cn:
         row=db.one(cn,'SELECT * FROM dbo.Users WHERE id=?',(id,))
         if not row:abort(404)
+        if row['approval_status']!='approved':raise ValidationError('Алдымен қызметкердің тіркелу өтінімін қарап, растаңыз.')
         cn.execute('UPDATE dbo.Users SET is_active=?,security_version=security_version+1 WHERE id=?',not row['is_active'],id)
         db.audit(cn,g.user['id'],'toggle_access','Users',id)
     flash('Қолжетімділік жаңартылды.','success');return redirect('/admin/users')
 
+@bp.post('/admin/users/<int:id>/review')
+@roles('admin')
+def user_review(id):
+    decision=request.form.get('decision')
+    if decision not in ('approve','reject'):raise ValidationError('Растау немесе қабылдамау әрекетін таңдаңыз.')
+    note=text(request.form.get('note'),'Себебі',300,decision=='approve')
+    with db.transaction(True) as cn:
+        row=db.one(cn,"SELECT u.*,r.code role_code FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id WHERE u.id=?",(id,))
+        if not row:abort(404)
+        if row['approval_status']!='pending' or row['role_code'] not in ('coordinator','admin'):
+            raise ValidationError('Бұл өтінім бұрын қаралған немесе қызметкердің тіркелу өтінімі емес.')
+        approved=decision=='approve'
+        cn.execute('UPDATE dbo.Users SET approval_status=?,approval_note=?,is_active=?,security_version=security_version+1 WHERE id=?',
+            'approved' if approved else 'rejected',note,approved,id)
+        db.audit(cn,g.user['id'],'approve_staff' if approved else 'reject_staff','Users',id,'Рөл: '+row['role_code']+'. '+note)
+    flash('Қызметкер тіркелгісі расталды.' if approved else 'Өтінім қабылданбады. Себебі сақталды.','success')
+    return redirect('/admin/users?status=pending')
+
 @bp.get('/admin/audit')
 @roles('admin')
 def audit():
-    with db.transaction() as cn:items=db.rows(cn,'SELECT TOP 200 a.*,u.full_name FROM dbo.AuditLog a LEFT JOIN dbo.Users u ON u.id=a.user_id ORDER BY a.id DESC')
-    return render_template('audit.html',title='Әрекеттер журналы',items=items)
+    q=text(request.args.get('q'),'Іздеу',100,True)
+    action=text(request.args.get('action'),'Әрекет',100,True)
+    clause=' WHERE 1=1';params=[]
+    if q:
+        clause+=' AND (u.full_name LIKE ? OR a.action LIKE ? OR a.entity LIKE ? OR a.details LIKE ?)'
+        params+=['%'+q+'%']*4
+    if action:
+        clause+=' AND a.action=?';params.append(action)
+    with db.transaction() as cn:
+        items=db.rows(cn,'SELECT TOP 200 a.*,u.full_name FROM dbo.AuditLog a LEFT JOIN dbo.Users u ON u.id=a.user_id'+clause+' ORDER BY a.id DESC',params)
+        actions=db.rows(cn,'SELECT DISTINCT action FROM dbo.AuditLog WHERE action IS NOT NULL ORDER BY action')
+    return render_template('audit.html',title='Әрекеттер журналы',items=items,actions=actions)
+
+@bp.get('/admin/audit/export.csv')
+@roles('admin')
+def audit_export():
+    q=text(request.args.get('q'),'Іздеу',100,True)
+    action=text(request.args.get('action'),'Әрекет',100,True)
+    clause=' WHERE 1=1';params=[]
+    if q:
+        clause+=' AND (u.full_name LIKE ? OR a.action LIKE ? OR a.entity LIKE ? OR a.details LIKE ?)'
+        params+=['%'+q+'%']*4
+    if action:
+        clause+=' AND a.action=?';params.append(action)
+    with db.transaction() as cn:
+        items=db.rows(cn,'SELECT TOP 2000 a.created_at,a.action,a.entity,a.entity_id,a.details,u.full_name FROM dbo.AuditLog a LEFT JOIN dbo.Users u ON u.id=a.user_id'+clause+' ORDER BY a.id DESC',params)
+    out=io.StringIO(newline='')
+    writer=csv.writer(out)
+    writer.writerow(['Уақыт','Пайдаланушы','Әрекет','Жазба','Жазба нөмірі','Мәлімет'])
+    for row in items:
+        writer.writerow([row['created_at'],row['full_name'] or 'Орнату CLI',row['action'],row['entity'],row['entity_id'] or '',row['details'] or ''])
+    response=Response('\ufeff'+out.getvalue(),mimetype='text/csv')
+    response.headers['Content-Disposition']='attachment; filename=academicarm-audit.csv'
+    return response

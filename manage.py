@@ -58,7 +58,9 @@ def demo():
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('command',choices=['configure','init-db','seed','demo','bootstrap-local','create-user','reset-password','issue-reset','check-db'])
+    parser.add_argument('command',choices=['configure','init-db','seed','demo','seed-student-schedule','bootstrap-local','create-user','reset-password','issue-reset','check-db'])
+    parser.add_argument('--student-id',type=int)
+    parser.add_argument('--start',help='Demo retakes start date, YYYY-MM-DD; defaults to next Monday.')
     parser.add_argument('--email',default='admin@academicarm.local');parser.add_argument('--name',default='Жүйе әкімшісі')
     parser.add_argument('--role',choices=['admin','coordinator'],default='admin')
     args=parser.parse_args();load_dotenv(ROOT/'.env')
@@ -66,6 +68,15 @@ def main():
     if args.command=='init-db':run_sql('01_schema.sql');print('AcademicARM schema ready.');return
     if args.command=='seed':run_sql('02_demo.sql');print('Fictional demo catalogs ready.');return
     if args.command=='demo':demo();return
+    if args.command=='seed-student-schedule':
+        from app.demo_schedule import seed_student
+        from app.core import day
+        if not args.student_id:parser.error('--student-id is required')
+        with db.transaction(True) as cn:
+            actor=db.one(cn,"SELECT u.*,r.code role FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id WHERE r.code='admin' AND u.is_active=1 ORDER BY u.id")
+            if not actor:raise ValueError('An active administrator is required.')
+            result=seed_student(cn,args.student_id,actor,day(args.start) if args.start else None)
+        print(result);return
     if args.command=='bootstrap-local':
         configure();run_sql('01_schema.sql');run_sql('02_demo.sql');run_sql('04_academic_schedule.sql')
         with db.transaction(True) as cn:

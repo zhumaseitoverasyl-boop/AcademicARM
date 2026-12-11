@@ -5,9 +5,9 @@ BEGIN TRANSACTION;
 
 DECLARE @Teachers TABLE(email nvarchar(160),full_name nvarchar(150),department nvarchar(150));
 INSERT @Teachers VALUES
-('qaiypov.ek@academicarm.invalid',N'Қайыпов Е.К.',N'Бағдарламалау'),
+('qaiypov.ek@academicarm.invalid',N'Қайупов Е.К.',N'Бағдарламалау'),
 ('zharaskhan.nz@academicarm.invalid',N'Жарасхан Н.Ж.',N'Ақпараттық қауіпсіздік'),
-('musaif.m@academicarm.invalid',N'Мусаиф М.',N'Ақпараттық жүйелер'),
+('musaif.m@academicarm.invalid',N'Мусайф М.',N'Ақпараттық жүйелер'),
 ('tashtai.ba@academicarm.invalid',N'Таштай Б.А.',N'Желілік технологиялар'),
 ('nurzhanova.ab@academicarm.invalid',N'Нұржанова А.Б.',N'Желілік технологиялар'),
 ('tasbolatuly.n@academicarm.invalid',N'Тасболатұлы Н.',N'Жүйелік талдау'),
@@ -17,6 +17,11 @@ INSERT @Teachers VALUES
 INSERT dbo.Teachers(full_name,email,department)
 SELECT t.full_name,t.email,t.department FROM @Teachers t
 WHERE NOT EXISTS(SELECT 1 FROM dbo.Teachers x WHERE x.email=t.email);
+-- Correct only the earlier transcription, preserving any user-edited names.
+UPDATE dbo.Teachers SET full_name=N'Қайупов Е.К.'
+ WHERE email='qaiypov.ek@academicarm.invalid' AND full_name=N'Қайыпов Е.К.';
+UPDATE dbo.Teachers SET full_name=N'Мусайф М.'
+ WHERE email='musaif.m@academicarm.invalid' AND full_name=N'Мусаиф М.';
 
 DECLARE @Subjects TABLE(code nvarchar(30),name nvarchar(160),credits decimal(4,1));
 INSERT @Subjects VALUES

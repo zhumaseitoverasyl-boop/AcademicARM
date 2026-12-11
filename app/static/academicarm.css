@@ -59,7 +59,7 @@
   position:absolute;
   width:520px;
   height:520px;
-  right:-190px;
+  right:0;
   top:-100px;
   border-radius:50%;
   background:radial-gradient(circle,rgba(105,85,223,.055),transparent 68%);
@@ -195,6 +195,11 @@
 .notification-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:10px;color:#9995a7}
 .notification-meta a{font-weight:650}
 .notification-empty .btn{margin-top:20px}
+.account-choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.account-choices article{display:flex;flex-direction:column;padding:20px;border:1px solid #e8e4f3;border-radius:16px;background:#fdfcff}
+.account-choices h3{margin:10px 0 8px;font-size:16px}
+.account-choices p{flex:1;color:#817c91;font-size:12px;line-height:1.7}
+.choice-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#efedfc;color:#6955df;font-size:21px}
 @media(max-width:600px){.notification-card{padding:16px}.notification-heading{align-items:flex-start;flex-direction:column}}
 .timetable-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .timetable-day{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.92);box-shadow:0 12px 30px rgba(66,53,112,.05)}
@@ -229,6 +234,7 @@
 @media(max-width:600px){
   .public-header .brand{font-size:17px}
   .public-header .brand-mark{width:34px;height:36px;font-size:21px}
+  .account-choices{grid-template-columns:1fr}
   .hero-proof{grid-template-columns:1fr 1fr}
   .hero-proof>div:last-child{grid-column:1/-1}
   .hero h1{font-size:38px}
@@ -237,3 +243,6 @@
   .result-note{left:5px;bottom:38px}
   .date-note{right:5px;top:42px}
 }
+
+/* Personal timetable and explicitly marked retake examples. */
+.retake-overview{margin-bottom:24px}.retake-overview .session-grid{margin-top:18px}.retake-overview .session-card{box-shadow:none;background:#faf9ff}.timetable-event.has-debt{border-left:3px solid #b96823}.timetable-debt{display:inline-flex;margin-top:12px;color:#8c4316;font-size:.82rem;font-weight:700;line-height:1.5}.timetable-debt.resolved{color:#18734b}.timetable-event-body{min-width:0}.timetable-event-body h3,.timetable-event-body p{overflow-wrap:anywhere}

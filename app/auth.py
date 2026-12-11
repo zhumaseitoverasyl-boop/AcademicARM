@@ -34,6 +34,7 @@ def set_password(cn,id,value):
 @bp.route('/register',methods=['GET','POST'])
 def register():
     if g.user:return redirect('/')
+    staff_registration=request.args.get('role')=='staff'
     values={}
     if request.method=='POST':
         values={k:v for k,v in request.form.items() if k not in ('password','confirm','csrf')}
@@ -42,24 +43,37 @@ def register():
             address=email(request.form.get('email'));name=text(request.form.get('full_name'),'Аты-жөні',150)
             phone=text(request.form.get('phone'),'Телефон',30,True)
             value=password(request.form.get('password',''),request.form.get('confirm',''))
+            requested_role=request.form.get('staff_role','coordinator') if staff_registration else 'student'
+            if staff_registration and requested_role not in ('coordinator','admin'):
+                raise ValidationError('Қызметкер рөлін дұрыс таңдаңыз.')
             with db.transaction(True) as cn:
                 if db.one(cn,'SELECT id FROM dbo.Users WHERE email=?',(address,)) or db.one(cn,'SELECT id FROM dbo.Students WHERE email=?',(address,)):
                     raise ValidationError('Бұл email тіркелген. Жүйеге кіріңіз немесе әкімшіге хабарласыңыз.')
-                sid=db.insert(cn,'Students',dict(full_name=name,email=address,phone=phone,status='pending'))
-                role_row=db.one(cn,"SELECT id FROM dbo.Roles WHERE code='student'")
-                if not role_row:raise ValidationError('Студент рөлі орнатылмаған. Әкімшіге хабарласыңыз.')
+                sid=None if staff_registration else db.insert(cn,'Students',dict(full_name=name,email=address,phone=phone,status='pending'))
+                role_code=requested_role
+                role_row=db.one(cn,'SELECT id FROM dbo.Roles WHERE code=?',(role_code,))
+                if not role_row:raise ValidationError('Тіркелу рөлі орнатылмаған. Әкімшіге хабарласыңыз.')
                 role=role_row['id']
-                uid=db.insert(cn,'Users',dict(email=address,full_name=name,password_hash=generate_password_hash(value),role_id=role,student_id=sid))
-                db.audit(cn,uid,'register','Users',uid)
+                uid=db.insert(cn,'Users',dict(email=address,full_name=name,password_hash=generate_password_hash(value),role_id=role,student_id=sid,
+                    is_active=not staff_registration,approval_status='pending' if staff_registration else 'approved'))
+                db.audit(cn,uid,'staff_registration' if staff_registration else 'register','Users',uid)
                 user=db.one(cn,'SELECT * FROM dbo.Users WHERE id=?',(uid,))
+            if staff_registration:
+                flash('Қызметкер ретінде тіркелу өтінімі жіберілді. Әкімші растағаннан кейін осы email және құпиясөзбен кіре аласыз.','success')
+                return redirect(url_for('auth.login',staff='1'))
             sign_in(user);flash('Тіркелгі ашылды. Жауапты қызметкер тобыңыз бен студент нөмірін растайды.','success')
             return redirect('/')
         except ValidationError as e:flash(str(e),'error')
-    return render_template('auth.html',title='Студент ретінде тіркелу',mode='register',values=values)
+    role=request.args.get('role')
+    if role in ('student','staff') or request.method=='POST':
+        return render_template('auth.html',title='Қызметкер ретінде тіркелу' if staff_registration else 'Студент ретінде тіркелу',
+            mode='register',values=values,staff_registration=staff_registration)
+    return render_template('auth.html',title='Тіркелу түрін таңдаңыз',mode='register_choice',values=values)
 
 @bp.route('/login',methods=['GET','POST'])
 def login():
     if g.user:return redirect('/')
+    staff=request.args.get('staff')=='1'
     if request.method=='POST':
         try:
             limit('login',60)
@@ -67,9 +81,22 @@ def login():
             value=request.form.get('password','')
             valid=None
             with db.transaction(True) as cn:
-                user=db.one(cn,'SELECT * FROM dbo.Users WHERE email=? AND is_active=1',(address,))
+                user=db.one(cn,"""SELECT u.*,r.code role_code FROM dbo.Users u
+                    JOIN dbo.Roles r ON r.id=u.role_id
+                    WHERE u.email=?""",(address,))
                 if user and (not user['locked_until'] or user['locked_until']<=now()):
+                    if staff and user['role_code']=='student':
+                        flash('Бұл студент есептік жазбасы. Студент кіру формасын пайдаланыңыз.','error')
+                        return render_template('auth.html',title='Қызметкер ретінде кіру',mode='login',values={},staff=True,
+                            login_error='Бұл студент есептік жазбасы. Студент кіру формасын пайдаланыңыз.')
                     if check_password_hash(user['password_hash'],value):
+                        if user['approval_status']!='approved':
+                            message='Тіркелу өтінімі әкімшінің растауын күтуде.' if user['approval_status']=='pending' else 'Тіркелу өтінімі қабылданбады. Жүйе әкімшісіне хабарласыңыз.'
+                            flash(message,'info')
+                            return render_template('auth.html',title='Қызметкер ретінде кіру',mode='login',values={},staff=True)
+                        if not user['is_active']:
+                            flash('Тіркелгі бұғатталған. Жүйе әкімшісіне хабарласыңыз.','error')
+                            return render_template('auth.html',title='Жүйеге кіру',mode='login',values={},staff=staff)
                         cn.execute('UPDATE dbo.Users SET failed_logins=0,locked_until=NULL WHERE id=?',user['id']);valid=user
                     else:
                         count=user['failed_logins']+1
@@ -78,7 +105,8 @@ def login():
                 sign_in(valid);return redirect('/')
             flash('Кіру деректері қате немесе тіркелгі уақытша бұғатталған.','error')
         except ValidationError as e:flash(str(e),'error')
-    return render_template('auth.html',title='Жүйеге кіру',mode='login',values={})
+    title='Қызметкер ретінде кіру' if staff else 'Жүйеге кіру'
+    return render_template('auth.html',title=title,mode='login',values={},staff=staff)
 
 @bp.post('/logout')
 def logout():session.clear();return redirect('/login')

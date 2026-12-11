@@ -35,5 +35,18 @@ IF OBJECT_ID('dbo.ClassSchedules','U') IS NULL
  CREATE TABLE dbo.ClassSchedules(id int IDENTITY PRIMARY KEY,course_id int NOT NULL REFERENCES dbo.Courses(id),weekday tinyint NOT NULL CHECK(weekday BETWEEN 1 AND 7),starts_at time(0) NOT NULL,ends_at time(0) NOT NULL,room nvarchar(80) NOT NULL,class_type varchar(10) NOT NULL CHECK(class_type IN ('L','P','SRSP')),is_active bit NOT NULL DEFAULT 1,CHECK(ends_at>starts_at),UNIQUE(course_id,weekday,starts_at));
 IF NOT EXISTS(SELECT 1 FROM dbo.Roles WHERE code='admin')
  INSERT dbo.Roles(code,name) VALUES ('admin',N'Әкімші'),('coordinator',N'Жауапты қызметкер'),('teacher',N'Оқытушы'),('student',N'Студент');
+-- Preserve existing installations; a stream is not an academic student group.
+IF COL_LENGTH('dbo.Courses','is_demo') IS NULL
+ ALTER TABLE dbo.Courses ADD is_demo bit NOT NULL CONSTRAINT DF_Course_Demo DEFAULT 0;
+IF COL_LENGTH('dbo.ClassSchedules','stream_code') IS NULL
+ ALTER TABLE dbo.ClassSchedules ADD stream_code nvarchar(80) NOT NULL CONSTRAINT DF_Class_Stream DEFAULT '';
+IF COL_LENGTH('dbo.ClassSchedules','teacher_id') IS NULL
+ ALTER TABLE dbo.ClassSchedules ADD teacher_id int NULL CONSTRAINT FK_Class_Teacher REFERENCES dbo.Teachers(id);
+IF COL_LENGTH('dbo.Users','approval_status') IS NULL
+ BEGIN
+ ALTER TABLE dbo.Users ADD approval_status varchar(12) NOT NULL CONSTRAINT DF_User_Approval DEFAULT 'approved'
+  CONSTRAINT CK_User_Approval CHECK(approval_status IN ('approved','pending','rejected'));
+ ALTER TABLE dbo.Users ADD approval_note nvarchar(300) NOT NULL CONSTRAINT DF_User_ApprovalNote DEFAULT '';
+ END;
 COMMIT;
 GO

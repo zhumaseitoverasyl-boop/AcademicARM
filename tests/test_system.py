@@ -30,6 +30,49 @@ def session(fresh,days=-2,capacity=20,minute=None):
     if minute is not None:date+=timedelta(minutes=minute)
     with db.transaction(True) as cn:return services.plan(cn,dict(course_id=fresh['course_id'],starts_at=date.strftime('%Y-%m-%dT%H:%M'),duration=60,capacity=capacity,room='ТЕСТ '+str(fresh['course_id'])+' '+str(minute)),actor())
 
+def test_registration_choice_separates_student_and_staff(app):
+    c=app.test_client()
+    choice=c.get('/register')
+    assert choice.status_code==200
+    text=choice.get_data(as_text=True)
+    assert 'Студент ретінде тіркелу' in text
+    assert 'Қызметкер ретінде тіркелу' in text
+    assert 'Администратор ретінде тіркелу' not in text
+    student=c.get('/register?role=student')
+    assert student.status_code==200
+    assert 'Аты-жөніңіз' in student.get_data(as_text=True)
+    staff_choice=c.get('/register?role=staff')
+    assert staff_choice.status_code==200
+    assert 'Тіркелу өтінімін жіберу' in staff_choice.get_data(as_text=True)
+    staff_login=c.get('/login?staff=1')
+    assert staff_login.status_code==200
+    assert 'Қызметкер ретінде кіру' in staff_login.get_data(as_text=True)
+
+def test_staff_login_rejects_student_account(app):
+    c,r,data=register(app)
+    assert r.status_code==302
+    staff_client=app.test_client()
+    staff_client.get('/login?staff=1')
+    response=post(staff_client,'/login?staff=1',dict(email=data['email'],password=PW))
+    assert response.status_code==200
+    assert 'Қызметкер ретінде кіру' in response.get_data(as_text=True)
+    with staff_client.session_transaction() as session:
+        assert 'uid' not in session
+
+def test_admin_user_search_and_audit_export(admin):
+    users=admin.get('/admin/users?q=qa.admin&role=admin&status=active&sort=name')
+    assert users.status_code==200
+    assert 'qa.admin' in users.get_data(as_text=True)
+    audit=admin.get('/admin/audit')
+    assert audit.status_code==200
+    assert 'Есеп құру' in audit.get_data(as_text=True)
+    assert 'Басып шығару' in audit.get_data(as_text=True)
+    assert 'Файлға сақтау · CSV' in audit.get_data(as_text=True)
+    export=admin.get('/admin/audit/export.csv')
+    assert export.status_code==200
+    assert export.mimetype=='text/csv'
+    assert 'Уақыт' in export.get_data(as_text=True)
+
 def test_public_and_registration_email_no_username(app):
     c,r,data=register(app,role='admin',student_id='1')
     assert r.status_code==302
@@ -208,4 +251,4 @@ def test_sql_seed_repeatable_and_checks(app):
         assert db.one(cn,"""SELECT COUNT(*) n FROM dbo.ClassSchedules cs
             JOIN dbo.Courses c ON c.id=cs.course_id
             JOIN dbo.Subjects s ON s.id=c.subject_id
-            WHERE s.code IN ('OYaPG','ZIOVPO','PPOIS','SP','SATPR','RMPK')""")['n']==18
+            WHERE s.code IN ('OYaPG','ZIOVPO','PPOIS','SP','SATPR','RMPK') AND c.is_demo=0""")['n']==18

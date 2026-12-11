@@ -24,9 +24,11 @@ def create_app(test_config=None):
         if session.get('uid'):
             with db.transaction() as cn:
                 g.user=db.one(cn,"""SELECT u.id,u.email,u.full_name,u.student_id,u.teacher_id,u.security_version,
-                    r.code role,r.name role_name FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id
+                    r.code role,r.name role_name,
+                    CASE WHEN EXISTS(SELECT 1 FROM dbo.Courses dc WHERE dc.group_id=s.group_id AND dc.is_demo=1) THEN 1 ELSE 0 END demo_profile
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.id=u.role_id
                     LEFT JOIN dbo.Students s ON s.id=u.student_id LEFT JOIN dbo.Teachers t ON t.id=u.teacher_id
-                    WHERE u.id=? AND u.is_active=1 AND (r.code<>'student' OR s.is_active=1)
+                    WHERE u.id=? AND u.is_active=1 AND u.approval_status='approved' AND (r.code<>'student' OR s.is_active=1)
                     AND (r.code<>'teacher' OR t.is_active=1)""",(session['uid'],))
             if not g.user or session.get('version')!=g.user['security_version']:
                 g.user=None;session.clear();session['csrf']=secrets.token_urlsafe(32)

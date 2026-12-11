@@ -5,14 +5,14 @@ from .core import ident,number,text,day,moment,now,ValidationError
 
 DEBT_SQL="""SELECT d.*,e.student_id,e.course_id,e.pass_score,e.initial_score,e.assessment_status,
  s.full_name student_name,s.student_number,s.email student_email,grp.name group_name,
- sub.name subject_name,sub.credits,c.teacher_id,c.academic_year,c.semester,t.full_name teacher_name
+ sub.name subject_name,sub.credits,c.teacher_id,c.academic_year,c.semester,c.is_demo,t.full_name teacher_name
  FROM dbo.Debts d JOIN dbo.Enrollments e ON e.id=d.enrollment_id JOIN dbo.Students s ON s.id=e.student_id
  JOIN dbo.Courses c ON c.id=e.course_id JOIN dbo.Subjects sub ON sub.id=c.subject_id
  JOIN dbo.StudentGroups grp ON grp.id=c.group_id JOIN dbo.Teachers t ON t.id=c.teacher_id"""
 COURSE_SQL="""SELECT c.*,sub.name subject_name,g.name group_name,t.full_name teacher_name
  FROM dbo.Courses c JOIN dbo.Subjects sub ON sub.id=c.subject_id
  JOIN dbo.StudentGroups g ON g.id=c.group_id JOIN dbo.Teachers t ON t.id=c.teacher_id"""
-SESSION_SQL="""SELECT rs.*,sub.name subject_name,c.teacher_id,t.full_name teacher_name,g.name group_name,
+SESSION_SQL="""SELECT rs.*,sub.name subject_name,c.teacher_id,c.is_demo,t.full_name teacher_name,g.name group_name,
  (SELECT COUNT(*) FROM dbo.RetakeBookings b WHERE b.session_id=rs.id AND b.status<>'cancelled') booked
  FROM dbo.RetakeSessions rs JOIN dbo.Courses c ON c.id=rs.course_id JOIN dbo.Subjects sub ON sub.id=c.subject_id
  JOIN dbo.StudentGroups g ON g.id=c.group_id JOIN dbo.Teachers t ON t.id=c.teacher_id"""
